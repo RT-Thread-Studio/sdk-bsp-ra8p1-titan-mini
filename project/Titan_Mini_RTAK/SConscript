@@ -1,0 +1,60 @@
+from pathlib import Path
+from building import *
+Import('FSP_ROOT', 'SDK_LIB', 'openmv')
+fsp = Path(FSP_ROOT)
+platform = openmv / 'platform'
+local = Path(GetCurrentDir()) / 'platform'
+up = openmv / 'ThirdParty'
+tf = up / 'tflm'
+exported = up / 'libtflm/include'
+core = up / 'ethos-u-core-driver'
+
+# The SD policy is specific to RT-AK. Reuse the SDK's SDHI and TinyUSB drivers.
+paths = [local, Path(GetCurrentDir()) / 'board', fsp, fsp.parent, Path(SDK_LIB) / 'Common/ports',
+         platform / 'include', platform / 'storage', platform / 'npu', platform / 'camera',
+         platform / 'memory', platform / 'port', platform / 'usb', up / 'tinyusb/src',
+         core / 'include', core / 'src', tf, exported, exported / 'third_party',
+         exported / 'third_party/flatbuffers/include', exported / 'third_party/gemmlowp',
+         exported / 'third_party/ruy', up / 'cmsis_nn/Include',
+         fsp / 'arm/CMSIS_6/CMSIS/Core/Include', fsp / 'fsp/inc', fsp / 'fsp/inc/api',
+         fsp / 'fsp/inc/instances', fsp / 'fsp/src/rm_ethosu', fsp / 'tes/dave2d/inc',
+         fsp / 'fsp/src/r_mipi_csi', fsp / 'fsp/src/r_vin']
+src = []
+for pattern in ['fsp/src/bsp/mcu/all/*.c', 'fsp/src/bsp/mcu/ra8p1/*.c',
+                'fsp/src/bsp/cmsis/Device/RENESAS/Source/startup.c',
+                'fsp/src/r_*/*.c', 'tes/dave2d/src/*.c']:
+    src += sorted(fsp.glob(pattern))
+# TinyUSB owns the USBHS/USBFS interrupts in vector_data.c; CEU is unused.
+src = [p for p in src if not p.parent.name.startswith('r_usb') and p.parent.name != 'r_ceu']
+src += [platform / name for name in ['drivers/ra8_system.c', 'npu/titan_ethosu_fsp.c', 'npu/titan_npu.c',
+        'npu/titan_ethosu_kernel.cc', 'memory/titan_memory.c', 'camera/titan_camera.c']]
+src += [core / 'src' / name for name in ['ethosu_driver.c', 'ethosu_device_u55_u65.c', 'ethosu_pmu.c']]
+src += [Path(SDK_LIB) / 'Common/ports/ra8_it.c']
+defines = ['_RA_CORE=0', 'ETHOS_U', 'ETHOSU55', 'ETHOSU_SEMAPHORE_WAIT_INFERENCE=5000',
+           'TF_LITE_STATIC_MEMORY', 'TF_LITE_DISABLE_X86_NEON', 'NDEBUG']
+group = DefineGroup('Titan_RTAK', [str(p) for p in src], depend=[''], CPPPATH=[str(p) for p in paths],
+                    CPPDEFINES=defines)
+# Build the pinned interpreter and the single supported (Ethos-U) kernel. No CPU fallback.
+src = []
+for directory in ['core/api', 'core/c', 'kernels/internal', 'kernels/internal/reference',
+                  'schema', 'micro', 'micro/arena_allocator', 'micro/memory_planner', 'micro/tflite_bridge']:
+    src += [p for p in sorted((tf / 'tensorflow/lite' / directory).glob('*.cc'))
+            if '_test' not in p.name and not p.name.startswith(('test_', 'fake_', 'mock_'))
+            and p.name not in ('kernel_runner.cc', 'debug_log.cc')]
+src += [tf / 'tensorflow/lite/micro/cortex_m_generic/debug_log.cc', tf / 'tensorflow/lite/kernels/kernel_util.cc',
+        tf / 'tensorflow/lite/micro/kernels/kernel_util.cc', tf / 'tensorflow/compiler/mlir/lite/schema/schema_utils.cc',
+        platform / 'tflm/abi_check.cc']
+group += DefineGroup('Titan_TFLM', [str(p) for p in src], depend=[''])
+
+group += DefineGroup('Titan_Platform', Glob('platform/*.c'), depend=[''])
+# titan_msc.c wraps the SDK BOT transport, so do not link msc_ra8.c twice.
+usb = up / 'tinyusb/src'
+src = [usb / name for name in ('tusb.c', 'common/tusb_fifo.c', 'class/cdc/cdc_device.c')]
+src += [platform / 'usb/ra8_usb_msc.c', platform / 'port/usbd_ra8.c']
+src += [platform / 'drivers' / name for name in
+        ('ra8_usb_dcd.c', 'ra8_usb_common.c', 'ra8_usb_board.c', 'ra8_usb_descriptors.c')]
+group += DefineGroup('Titan_USB', [str(p) for p in src], depend=['PKG_USING_TINYUSB'])
+group += SConscript(str(fsp.parent / 'ra_cfg/SConscript'))
+group += SConscript(str(fsp.parent / 'ra_gen/SConscript'))
+group += SConscript('applications/SConscript')
+Return('group')

@@ -1,0 +1,13 @@
+mainmenu "Titan Mini RT-AK"
+# Studio 将依赖复制到工程内。在 SDK 源码树中，SConstruct 会传入共享目录。
+config RTT_DIR
+    string
+    option env="RTT_ROOT"
+    default "rt-thread"
+config TITAN_LIB
+    string
+    option env="TITAN_SDK_LIB"
+    default "libraries"
+source "$RTT_DIR/Kconfig"
+source "$TITAN_LIB/Kconfig"
+source "$TITAN_LIB/M85_Config/Kconfig"

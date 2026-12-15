@@ -1,0 +1,12 @@
+/build/
+/.sconsign.dblite
+/.sdk-root
+/.rtak/
+/rtthread.elf
+/rtthread.map
+/rtthread.hex
+/rtak-model.bin
+/applications/rt_ai_lib/
+/applications/rt_ai_model/
+/applications/rt_ai_tests/
+/__pycache__/

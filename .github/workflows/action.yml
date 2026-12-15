@@ -38,16 +38,16 @@ jobs:
     steps:
       - uses: actions/checkout@v2
       - name: Set up Python
-        uses: actions/setup-python@master
+        uses: actions/setup-python@v5
         with:
-          python-version: 3.8
+          python-version: '3.11'
 
       - name: Check yaml
         if: ${{ success() }}
         shell: bash
         run: |
           pip install rt-thread-studio
-          python -c "from rt_thread_studio import bsp_checker;bsp_path = '.';checker = bsp_checker.BspChecker(bsp_path);checker.check();"
+          python -c "from rt_thread_studio import bsp_checker; raise SystemExit(not bsp_checker.BspChecker('.').check())"
 
   compile:
     needs: [check]
@@ -66,6 +66,7 @@ jobs:
          - {RTT_BSP: "Titan_Mini_pdm"}
          - {RTT_BSP: "Titan_Mini_peripheral_imu"}
          - {RTT_BSP: "Titan_Mini_rgb_lcd"}
+         - {RTT_BSP: "Titan_Mini_RTAK"}
          - {RTT_BSP: "Titan_Mini_template"}
          - {RTT_BSP: "Titan_Mini_usb_pcdc"}
          - {RTT_BSP: "Titan_Mini_wavplayer"}
@@ -75,9 +76,9 @@ jobs:
     steps:
       - uses: actions/checkout@v2
       - name: Set up Python
-        uses: actions/setup-python@master
+        uses: actions/setup-python@v5
         with:
-          python-version: 3.8
+          python-version: '3.11'
 
       - name: Install Arm ToolChains
         if: ${{ success() }}
@@ -113,6 +114,12 @@ jobs:
           RTT_BSP: ${{ matrix.legs.RTT_BSP }}
         run: |
           cd project/$RTT_BSP
-          chmod +x mklinks.sh
-          ./mklinks.sh
+          if [ "$RTT_BSP" != "Titan_Mini_RTAK" ]; then
+            chmod +x mklinks.sh
+            ./mklinks.sh
+          fi
           scons -j16
+          if [ "$RTT_BSP" = "Titan_Mini_RTAK" ]; then
+            test -s rtthread.hex
+            test ! -e rtak-model.bin
+          fi

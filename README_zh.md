@@ -30,6 +30,7 @@ $ sdk-bsp-ra8p1-titan-board-mini
 │   ├── Titan_Mini_pdm
 │   ├── Titan_Mini_peripheral_imu
 │   ├── Titan_Mini_rgb_lcd
+│   ├── Titan_Mini_RTAK
 │   ├── Titan_Mini_template
 │   ├── Titan_Mini_usb_pcdc
 │   └── Titan_Mini_wavplayer
@@ -48,6 +49,8 @@ $ sdk-bsp-ra8p1-titan-board-mini
 ## 使用方式
 
 `sdk-bsp-ra8p1-titan-board-mini` 支持 **RT-Thread Studio** 开发方式
+
+[Titan Mini RT-AK 基础工程](project/Titan_Mini_RTAK/README.md) 可直接导入，验证 USB 串口和 SD 卡。需要运行推理时，先用 RT-AK Studio 生成模型工程，再将生成结果作为现有项目导入 RT-Thread Studio。
 
 ## FSP 配置工具下载链接
 

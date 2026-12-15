@@ -1,0 +1,100 @@
+import hashlib
+import os
+from pathlib import Path
+import subprocess
+import sys
+import rtconfig
+
+# Dir() creates SCons' default environment. Skip host MSVC probing for this Arm build.
+DefaultEnvironment(tools=[])
+root = Path(Dir('#').abspath)
+sdk_file = root / '.sdk-root'
+sdk = Path(os.getenv('TITAN_SDK_ROOT') or
+           (sdk_file.read_text(encoding='utf-8-sig').strip() if sdk_file.exists() else root.parents[1])).resolve()
+# Studio copies all dependencies into a new project. Prefer that private copy.
+if (root / 'rt-thread').is_dir():
+    sdk = root
+RTT_ROOT = str(sdk / 'rt-thread')
+SDK_LIB = str(sdk / 'libraries')
+FSP_ROOT = str(sdk / 'FSPConfiguration/ra')
+openmv = sdk / 'project/Titan_Mini_Openmv'
+os.environ['RTT_ROOT'] = RTT_ROOT
+os.environ['TITAN_SDK_LIB'] = SDK_LIB
+# Kconfiglib expands these path variables directly in nested SDK source statements.
+os.environ['RTT_DIR'] = Path(RTT_ROOT).as_posix()
+os.environ['TITAN_LIB'] = Path(SDK_LIB).as_posix()
+sys.path.insert(0, str(Path(RTT_ROOT) / 'tools'))
+import building
+Export('RTT_ROOT', 'SDK_LIB', 'FSP_ROOT', 'openmv', 'rtconfig')
+rtconfig.BSP_LIBRARY_TYPE = None
+
+env = Environment(tools=['mingw'] if os.name == 'nt' else ['gcc','g++','gnulink','ar','gas'],
+                  ENV=os.environ.copy(), AS=rtconfig.AS, ASFLAGS=rtconfig.AFLAGS,
+                  CC=rtconfig.CC, CFLAGS=rtconfig.CFLAGS, CXX=rtconfig.CXX, CXXFLAGS=rtconfig.CXXFLAGS,
+                  AR=rtconfig.AR, ARFLAGS='-rc', LINK=rtconfig.LINK, LINKFLAGS=rtconfig.LFLAGS)
+env.PrependENVPath('PATH', rtconfig.EXEC_PATH)
+objs = building.PrepareBuilding(env, RTT_ROOT, has_libcpu=False)
+objs += SConscript(str(Path(SDK_LIB) / 'HAL_Drivers/SConscript'))
+# All shared sources build inside this project, including groups with local flags.
+# The FSP startup/CSI and RT port here are the driver revisions used on Titan Mini.
+replacements = {
+    'drv_i2c.c': openmv / 'platform/drivers/titan_i2c.c',
+    'drv_sdhi.c': openmv / 'platform/storage/titan_sdhi.c',
+    'bsp_clocks.c': openmv / 'platform/drivers/ra8_clocks.c',
+    'context_gcc.S': openmv / 'platform/os/context_gcc.S',
+    'r_mipi_csi.c': openmv / 'platform/port/r_mipi_csi.c',
+    'common_data.c': openmv / 'platform/port/common_data_openmv.c',
+    'dfs_file.c': openmv / 'platform/port/dfs_file_titan.c',
+    'dfs_fs.c': openmv / 'platform/port/dfs_fs_titan.c',
+    'dfs_posix.c': openmv / 'platform/port/dfs_posix_titan.c',
+    'dfs_elm.c': openmv / 'platform/port/dfs_elm_titan.c',
+    'mmcsd_core.c': openmv / 'platform/port/titan_mmcsd_core.c',
+}
+variants = {}
+def local_sources(nodes):
+    result = []
+    for node in nodes:
+        if isinstance(node, list):
+            result.extend(local_sources(node))
+            continue
+        source = Path(node.srcnode().abspath)
+        if source.name == 'drv_sdram.c':
+            continue   # FSP initializes SDRAM, titan_memory registers the disjoint heap.
+        source = replacements.get(source.name, source)
+        if source.suffix not in ('.c', '.cc', '.cpp', '.S', '.s'):
+            result.append(node)
+            continue
+        if source.parent not in variants:
+            # The variant affects link order, including same-priority RT-Thread init hooks.
+            base = root if root in source.parents else sdk
+            key = source.parent.relative_to(base).as_posix()
+            variant = 'build/obj/' + hashlib.sha256(key.encode()).hexdigest()[:12]
+            VariantDir(variant, str(source.parent), duplicate=0)
+            variants[source.parent] = variant
+        result.append(File(variants[source.parent] + '/' + source.name))
+    return result
+
+objs = local_sources(objs)
+for group in building.Projects:
+    group['src'] = local_sources(group['src'])
+
+env.AppendUnique(LIBS=['stdc++', 'm', 'c'])
+env.Depends('rtthread.elf', 'board/linker_scripts/fsp.ld')
+building.DoBuilding('rtthread.elf', objs)
+
+def package(target, source, env):
+    tool = str(Path(rtconfig.EXEC_PATH) / rtconfig.OBJCPY)
+    elf = source[0].abspath
+    # Only the CM85 application belongs in the J-Link download image.
+    subprocess.run([tool, '-R', '.rtak_model', '-R', '__option_setting*',
+                    '-O', 'ihex', elf, target[0].abspath], check=True)
+    if len(target) == 2:
+        subprocess.run([tool, '-j', '.rtak_model', '-O', 'binary', elf, target[1].abspath], check=True)
+        if not Path(target[1].abspath).stat().st_size:
+            raise RuntimeError('Empty .rtak_model section in deployed application')
+    return 0
+
+outputs = ['rtthread.hex']
+if rtconfig.has_model(root):
+    outputs.append('rtak-model.bin')
+Default(env.Command(outputs, 'rtthread.elf', Action(package, 'Package ' + ' and '.join(outputs))))

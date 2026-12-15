@@ -44,3 +44,14 @@ cconfig.h
 *.asm
 **/buildinfo.gpdsc
 **/buildinfo.json
+
+# RT-AK installs these files from its model and application packages.
+/project/Titan_Mini_RTAK/.rtak/
+/project/Titan_Mini_RTAK/applications/rt_ai_lib/
+/project/Titan_Mini_RTAK/applications/rt_ai_model/
+/project/Titan_Mini_RTAK/applications/rt_ai_tests/
+/project/Titan_Mini_RTAK/applications/rtak_app.c
+/project/Titan_Mini_RTAK/applications/rtak_app.h
+/project/Titan_Mini_RTAK/applications/yolov8_app.c
+/project/Titan_Mini_RTAK/applications/yolov8_app.h
+/project/Titan_Mini_RTAK/rtak-model.bin
