@@ -1,0 +1,16 @@
+import os
+from building import *
+cwd = GetCurrentDir()
+children = ('rt_ai_lib', 'rt_ai_model', 'rt_ai_tests')
+if not any(os.path.exists(os.path.join(cwd, name)) for name in (*children, 'rtak_app.c')):
+    # The SDK can be imported and tested before a model has been selected.
+    group = DefineGroup('RTAK_Template', ['template/hal_entry.c'], depend=[''])
+else:
+    group = DefineGroup('RTAK_Camera', Glob('*.c'), depend=[''], CPPPATH=[cwd, os.path.join(cwd, 'rt_ai_model')])
+    for child in children:
+        script = os.path.join(cwd, child, 'SConscript')
+        if os.path.isfile(script):
+            group += SConscript(script)
+        elif child != 'rt_ai_tests':
+            raise RuntimeError('Incomplete Titan RT-AK deployment: missing ' + child)
+Return('group')

@@ -28,6 +28,7 @@ $ sdk-bsp-ra8p1-titan-board-mini
 │   ├── Titan_Mini_pdm
 │   ├── Titan_Mini_peripheral_imu
 │   ├── Titan_Mini_rgb_lcd
+│   ├── Titan_Mini_RTAK
 │   ├── Titan_Mini_template
 │   ├── Titan_Mini_usb_pcdc
 │   └── Titan_Mini_wavplayer
@@ -47,6 +48,8 @@ $ sdk-bsp-ra8p1-titan-board-mini
 ## Usage
 
 `sdk-bsp-ra8p1-titan-board-mini` supports **RT-Thread Studio** development methods.
+
+Use the [Titan Mini RT-AK template](project/Titan_Mini_RTAK/README.md) to check the USB console and SD card. For inference, generate a model project in RT-AK Studio and import it as an existing project in RT-Thread Studio.
 
 ## FSP Configuration Tool
 
